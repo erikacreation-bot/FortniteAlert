@@ -11,7 +11,7 @@ CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 API_URL = "https://fortnite-api.com/v2/news"
 STATE_FILE = "seen_news.json"
 
-HEADERS = {"User-Agent": "FortniteAlert/2.1"}
+HEADERS = {"User-Agent": "FortniteAlert/2.2"}
 
 MODES = {
     "br": "Battle Royale",
@@ -105,7 +105,16 @@ def send_telegram(article):
 
 
 def main():
-    print("Fortnite Alert 2.1 avviato!")
+    print("Fortnite Alert 2.2 avviato!")
+
+    # TEST: invia un messaggio per verificare Telegram
+    send_telegram({
+        "title": "Test di collegamento",
+        "body": "Il tuo Fortnite Alert è collegato correttamente a Telegram!",
+        "mode": "TEST"
+    })
+
+    print("Messaggio di prova inviato!")
 
     seen = load_state()
     news = get_news()
