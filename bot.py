@@ -11,7 +11,7 @@ CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 API_URL = "https://fortnite-api.com/v2/news"
 STATE_FILE = "seen_news.json"
 
-HEADERS = {"User-Agent": "FortniteAlert/1.0"}
+HEADERS = {"User-Agent": "FortniteAlert/2.1"}
 
 MODES = {
     "br": "Battle Royale",
@@ -34,45 +34,41 @@ def save_state(seen):
 
 
 def get_news():
+    response = requests.get(
+        API_URL,
+        params={"language": "it"},
+        headers=HEADERS,
+        timeout=30
+    )
+    response.raise_for_status()
+
+    data = response.json().get("data", {})
     news = []
 
     for mode, label in MODES.items():
-        try:
-            response = requests.get(
-                f"{API_URL}/{mode}",
-                params={"language": "it"},
-                headers=HEADERS,
-                timeout=30
-            )
-            response.raise_for_status()
+        section = data.get(mode) or {}
+        articles = section.get("motds") or section.get("messages") or []
 
-            data = response.json().get("data", {})
+        for article in articles:
+            title = article.get("title") or "Novità Fortnite"
+            body = article.get("body") or ""
+            article_id = article.get("id") or title
 
-            articles = data.get("motds") or data.get("messages") or []
+            fingerprint = hashlib.sha256(
+                f"{mode}|{article_id}|{title}|{body}".encode()
+            ).hexdigest()
 
-            for article in articles:
-                title = article.get("title", "Novità Fortnite")
-                body = article.get("body", "")
-                article_id = article.get("id", title)
+            news.append({
+                "id": fingerprint,
+                "mode": label,
+                "title": title,
+                "body": body
+            })
 
-                fingerprint = hashlib.sha256(
-                    f"{mode}|{article_id}|{title}|{body}".encode()
-                ).hexdigest()
-
-                news.append({
-                    "id": fingerprint,
-                    "mode": label,
-                    "title": title,
-                    "body": body
-                })
-
-            print(f"Controllato: {label}")
-
-        except requests.RequestException as error:
-            print(f"Errore API {label}: {error}")
+        print(f"Controllato: {label} ({len(articles)} notizie)")
 
     if not news:
-        raise RuntimeError("Nessuna notizia recuperata dalle API")
+        raise RuntimeError("Nessuna notizia trovata nella risposta API")
 
     return news
 
@@ -87,7 +83,7 @@ def send_telegram(article):
         f"📢 <b>{title}</b>\n"
         f"🎯 Modalità: {mode}\n\n"
         f"{body}\n\n"
-        f'🔗 <a href="https://www.fortnite.com/news?lang=it">'
+        f'<a href="https://www.fortnite.com/news?lang=it">'
         f"Notizie Fortnite ufficiali</a>"
     )
 
@@ -109,26 +105,28 @@ def send_telegram(article):
 
 
 def main():
+    print("Fortnite Alert 2.1 avviato!")
+
     seen = load_state()
     news = get_news()
 
-    # Prima esecuzione: registra le notizie esistenti
-    # senza inviare decine di messaggi arretrati.
     if seen is None:
         save_state({item["id"] for item in news})
         print("Prima scansione completata: archivio inizializzato.")
         return
 
     updated = set(seen)
+    sent = 0
 
     for article in news:
         if article["id"] not in seen:
             send_telegram(article)
             updated.add(article["id"])
+            sent += 1
             print("Nuova notizia inviata:", article["title"])
 
     save_state(updated)
-    print("Controllo completato!")
+    print(f"Controllo completato! Nuove notizie inviate: {sent}")
 
 
 if __name__ == "__main__":
